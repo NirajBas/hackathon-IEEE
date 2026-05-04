@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hospital Emergency Dashboard</title>
+    <style>
+      body {
+        margin: 0;
+        font-family: Arial, sans-serif;
+        background: #111827;
+        color: #e5e7eb;
+      }
+      .banner {
+        background: #7f1d1d;
+        color: #fee2e2;
+        padding: 14px;
+        text-align: center;
+        font-weight: bold;
+        font-size: 20px;
+        letter-spacing: 1px;
+      }
+      .container {
+        max-width: 1100px;
+        margin: 20px auto;
+        padding: 0 16px 20px;
+      }
+      .cards {
+        display: grid;
+        gap: 12px;
+      }
+      .card {
+        border: 2px solid #374151;
+        border-radius: 10px;
+        padding: 14px;
+        background: #1f2937;
+        box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+      }
+      .card.high {
+        border-color: #ef4444;
+        animation: flash 1s infinite;
+      }
+      .card.medium {
+        border-color: #f97316;
+      }
+      .card.low {
+        border-color: #22c55e;
+      }
+      .line {
+        margin: 4px 0;
+      }
+      .pill {
+        display: inline-block;
+        border-radius: 999px;
+        padding: 2px 10px;
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .pill.high {
+        background: #7f1d1d;
+        color: #fee2e2;
+      }
+      .pill.medium {
+        background: #7c2d12;
+        color: #ffedd5;
+      }
+      .pill.low {
+        background: #14532d;
+        color: #dcfce7;
+      }
+      .empty {
+        opacity: 0.8;
+      }
+      @keyframes flash {
+        0% {
+          box-shadow: 0 0 0 rgba(239, 68, 68, 0.1);
+        }
+        50% {
+          box-shadow: 0 0 20px rgba(239, 68, 68, 0.65);
+        }
+        100% {
+          box-shadow: 0 0 0 rgba(239, 68, 68, 0.1);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="banner">INCOMING EMERGENCY</div>
+    <div class="container">
+      <div id="cards" class="cards">
+        <div class="empty">Waiting for emergency notifications...</div>
+      </div>
+    </div>
+
+    <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-firestore-compat.js"></script>
+    <script>
+      // Paste your Firebase Web SDK config here:
+      // const firebaseConfig = { apiKey, authDomain, projectId, appId, messagingSenderId };
+      const firebaseConfig = {
+        apiKey: "REPLACE_ME",
+        authDomain: "REPLACE_ME",
+        projectId: "REPLACE_ME",
+        appId: "REPLACE_ME"
+      };
+
+      firebase.initializeApp(firebaseConfig);
+      const db = firebase.firestore();
+      const cards = document.getElementById("cards");
+      let audioContext;
+      const seenIds = new Set();
+
+      const playAlert = (severity) => {
+        if (!audioContext) {
+          audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        const osc = audioContext.createOscillator();
+        const gain = audioContext.createGain();
+        osc.type = "sine";
+        osc.frequency.value = severity === "high" ? 880 : severity === "medium" ? 660 : 520;
+        gain.gain.value = 0.08;
+        osc.connect(gain);
+        gain.connect(audioContext.destination);
+        osc.start();
+        osc.stop(audioContext.currentTime + 0.25);
+      };
+
+      const severityClass = (s) => (s === "high" ? "high" : s === "medium" ? "medium" : "low");
+
+      db.collection("notifications")
+        .orderBy("createdAt", "desc")
+        .onSnapshot(
+          (snapshot) => {
+            if (snapshot.empty) return;
+            cards.innerHTML = "";
+
+            snapshot.forEach((doc) => {
+              const data = doc.data();
+              const severity = severityClass(data.severity);
+              const created = data.createdAt ? new Date(data.createdAt).toLocaleString() : "N/A";
+              const ambulance = data.ambulance || {};
+              const hospitalCard = document.createElement("div");
+              hospitalCard.className = `card ${severity}`;
+              hospitalCard.innerHTML = `
+                <div class="line"><strong>Emergency:</strong> ${data.emergencyType || "N/A"} <span class="pill ${severity}">${severity.toUpperCase()}</span></div>
+                <div class="line"><strong>Blood Group:</strong> ${data.bloodGroup || "Unknown"}</div>
+                <div class="line"><strong>ETA:</strong> ${data.eta || "N/A"}</div>
+                <div class="line"><strong>Ambulance:</strong> ${ambulance.id || "N/A"} (${ambulance.type || "N/A"})</div>
+                <div class="line"><strong>Timestamp:</strong> ${created}</div>
+              `;
+              cards.appendChild(hospitalCard);
+
+              if (!seenIds.has(doc.id)) {
+                seenIds.add(doc.id);
+                playAlert(severity);
+              }
+            });
+          },
+          (error) => {
+            cards.innerHTML = `<div class="empty">Failed to load notifications: ${error.message}</div>`;
+          }
+        );
+    </script>
+  </body>
+</html>
